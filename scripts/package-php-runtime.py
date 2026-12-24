@@ -145,15 +145,16 @@ daemonize=no
 error_log=/dev/stderr
 include=etc/php-fpm.d/*.conf
 """)
+        executable_paths = {"php": "bin/php", "php-fpm": "bin/php-fpm"}
         executable_hashes = {}
         for name, path in (("php", php), ("php-fpm", fpm)):
             path.chmod(path.stat().st_mode | 0o111)
-            executable_hashes[name] = {"path": "bin/" + name,
-                                       "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+            executable_hashes[name] = hashlib.sha256(path.read_bytes()).hexdigest()
         manifest = {
-            "format_version": 1, "id": "php", "name": "PHP",
+            "format_version": 1, "runtime": "php", "name": "PHP",
             "version": VERSION, "architecture": "arm64-v8a",
-            "executables": executable_hashes,
+            "executables": executable_paths,
+            "sha256": executable_hashes,
             "entrypoints": {"cli": "bin/php", "fpm": "bin/php-fpm"},
             "fpm": {"config": "etc/php-fpm.conf", "listen": "127.0.0.1:9070"},
             "php_ini": "etc/php.ini",
