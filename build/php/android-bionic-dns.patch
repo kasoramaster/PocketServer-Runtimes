@@ -1,11 +1,11 @@
 --- a/ext/standard/config.m4
 +++ b/ext/standard/config.m4
-@@ -319,2 +319,6 @@
+@@ -319,2 +319,7 @@
 -PHP_CHECK_FUNC(res_nsearch, resolv, socket)
 -PHP_CHECK_FUNC(res_ndestroy, resolv, socket)
-+ dnl Android Bionic exports the legacy res_search API, but does not provide
-+ dnl the res_nsearch/res_ndestroy interface expected by PHP's resolver path.
-+ dnl Do not select that path on Android; let the res_search fallback be tested.
++dnl Android Bionic exports the legacy res_search API, but does not provide
++dnl the res_nsearch/res_ndestroy interface expected by PHP's resolver path.
++dnl Do not select that path on Android; let the res_search fallback be tested.
 +AS_CASE([$host_alias],
 +  [*-android*], [],
 +  [PHP_CHECK_FUNC(res_nsearch, resolv, socket)
