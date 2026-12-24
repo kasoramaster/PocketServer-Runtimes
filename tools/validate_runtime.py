@@ -93,6 +93,18 @@ def main() -> None:
             if machine != 183:
                 fail(f"ELF machine must be AArch64 (183), got {machine}: {relpath}")
 
+        if package_id == "php":
+            required = {
+                "php": "bin/php",
+                "php-fpm": "bin/php-fpm",
+            }
+            for key, path in required.items():
+                if executables.get(key) != path:
+                    fail(f"PHP runtime must provide {key} at {path}")
+            for path in ("etc/php.ini", "etc/php-fpm.conf", "etc/php-fpm.d/www.conf"):
+                if path not in names:
+                    fail(f"PHP runtime missing required configuration: {path}")
+
         print(f"OK: {archive.name} — id={package_id}, version={manifest['version']}, executables={len(executables)}")
 
 
