@@ -88,7 +88,6 @@ jobs:
             --enable-ctype \
             --enable-fileinfo \
             --enable-pdo \
-            --with-pdo-sqlite \
             --enable-sockets \
             --enable-posix \
             --with-zlib \
