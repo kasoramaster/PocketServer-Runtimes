@@ -21,7 +21,7 @@ def main():
     for binary in (php, fpm):
         if not binary.is_file():
             raise SystemExit(f"Required native Android executable missing: {binary}")
-        if binary.read_bytes()[:4] != b"\\x7fELF":
+        if binary.read_bytes()[:4] != b"\x7fELF":
             raise SystemExit(f"Not an ELF executable: {binary}")
 
     config = {
