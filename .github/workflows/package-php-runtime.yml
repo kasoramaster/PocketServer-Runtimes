@@ -2,12 +2,6 @@ name: Package existing PHP build for PocketServer
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - scripts/package-php-runtime.py
-      - .github/workflows/package-php-runtime.yml
 
 permissions:
   contents: read
