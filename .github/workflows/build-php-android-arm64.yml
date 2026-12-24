@@ -1,0 +1,79 @@
+name: Build PHP Android ARM64
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-php:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf bison re2c pkg-config libtool make zip
+
+      - name: Install Android NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "$ANDROID_HOME" -type f -name sdkmanager -print -quit)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses || true
+          "$SDKMANAGER" --install "ndk;30.0.16248370"
+
+      - name: Prepare PHP source
+        shell: bash
+        run: |
+          set -euo pipefail
+          source build/php/build.env
+          mkdir -p build/php/work/php-src
+          curl -fL "$PHP_SOURCE_URL" -o build/php/work/php.tar.gz
+          echo "$PHP_SOURCE_SHA256  build/php/work/php.tar.gz" | sha256sum -c -
+          tar -xzf build/php/work/php.tar.gz --strip-components=1 -C build/php/work/php-src
+
+      - name: Configure and compile PHP
+        shell: bash
+        run: |
+          set -euo pipefail
+          NDK="$ANDROID_HOME/ndk/30.0.16248370"
+          BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CC="$BIN/aarch64-linux-android28-clang"
+          export CXX="$BIN/aarch64-linux-android28-clang++"
+          export AR="$BIN/llvm-ar"
+          export RANLIB="$BIN/llvm-ranlib"
+          export STRIP="$BIN/llvm-strip"
+          cd build/php/work/php-src
+          ./buildconf --force
+          ./configure \
+            --host=aarch64-linux-android \
+            --disable-all \
+            --enable-cli \
+            --enable-fpm \
+            --disable-cgi \
+            --disable-phpdbg \
+            --without-pear \
+            --prefix=/usr \
+            --bindir=/usr/bin \
+            --sbindir=/usr/bin \
+            --sysconfdir=/etc/pocketserver
+          make -j2
+          mkdir -p ../output/bin
+          cp sapi/cli/php ../output/bin/
+          cp sapi/fpm/php-fpm ../output/bin/
+          "$STRIP" ../output/bin/php
+          "$STRIP" ../output/bin/php-fpm
+          file ../output/bin/php
+          file ../output/bin/php-fpm
+
+      - name: Upload PHP ARM64 binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: pocketserver-php-8.5.14-android-arm64
+          path: build/php/work/output/bin/
+          retention-days: 14
