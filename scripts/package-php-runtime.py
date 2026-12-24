@@ -251,6 +251,10 @@ extension_dir=lib/php
 openssl.cafile=etc/tls/cert.pem
 curl.cainfo=etc/tls/cert.pem
 """)
+        (root / "etc/php/conf.d").mkdir(parents=True, exist_ok=True)
+        (root / "etc/php/conf.d/.keep").write_text("PocketServer PHP extension scan directory\\n")
+        (root / "lib/php").mkdir(parents=True, exist_ok=True)
+        (root / "lib/php/.keep").write_text("PocketServer PHP extension directory\\n")
         (root / "etc/php-fpm.d").mkdir(parents=True, exist_ok=True)
         (root / "etc/php-fpm.d/www.conf").write_text("""[www]
 listen=127.0.0.1:9070
