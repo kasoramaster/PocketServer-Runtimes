@@ -49,7 +49,9 @@ The `nginx` package must contain an Android-compatible Nginx binary plus any req
 
 ### PHP
 
-The `php` package must provide the exact PHP process model PocketServer expects. If PocketServer is configured for PHP-FPM, the package must include a working PHP-FPM executable and required extensions/libraries. A PHP CLI-only build is not PHP-FPM and must not be advertised as a web runtime.
+The native Android ARM64 package must include both `bin/php` and `bin/php-fpm`, plus `etc/php.ini`, `etc/php-fpm.conf`, and `etc/php-fpm.d/www.conf`. Both executables must be built against Android's Bionic system libraries with the Android NDK. Linux/glibc and Termux-prefix-dependent binaries are not acceptable.
+
+The initial core package enables PHP's bundled core extensions and PDO SQLite. Optional third-party extensions must only be listed in the manifest after they have been built for Android ARM64 and verified to load on-device. A package passing ZIP validation is not proof that PHP-FPM runs on Android; physical-device FastCGI testing remains mandatory.
 
 ## Compatibility note
 
