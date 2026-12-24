@@ -1,0 +1,36 @@
+name: Publish runtime release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out tagged source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Validate release assets
+        shell: bash
+        run: |
+          shopt -s nullglob
+          packages=(release-assets/*.zip)
+          if (( ${#packages[@]} == 0 )); then
+            echo "No ZIP packages found in release-assets/. Refusing to publish an empty runtime release."
+            exit 1
+          fi
+          for package in "${packages[@]}"; do
+            python tools/validate_runtime.py "$package"
+          done
+      - name: Create GitHub Release and attach packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" release-assets/*.zip --generate-notes --verify-tag

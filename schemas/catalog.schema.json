@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/kasoramaster/PocketServer-Runtimes/blob/main/schemas/catalog.schema.json",
+  "title": "PocketServer Runtime Catalog",
+  "type": "object",
+  "required": ["schema_version", "repository", "packages"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "repository": { "type": "string", "format": "uri" },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "packages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["runtime", "version", "architecture", "download_url", "sha256"],
+        "properties": {
+          "runtime": { "enum": ["nginx", "php"] },
+          "version": { "type": "string", "minLength": 1 },
+          "architecture": { "const": "arm64-v8a" },
+          "download_url": { "type": "string", "format": "uri", "pattern": "^https://" },
+          "sha256": { "type": "string", "pattern": "^[A-Fa-f0-9]{64}$" },
+          "release_tag": { "type": "string" },
+          "notes": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

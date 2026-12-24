@@ -1,0 +1,1 @@
+Place validated runtime ZIP packages in this directory before opening a release PR. Do not commit untested or placeholder binaries. The release workflow attaches every `*.zip` file here to the GitHub Release when a `v*` tag is pushed.
