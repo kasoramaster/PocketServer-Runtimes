@@ -176,6 +176,27 @@ def main():
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(item, dest)
 
+        # Keep only PHP executables, shared libraries, certificates and runtime configs.
+        for directory in ("include", "share", "var"):
+            shutil.rmtree(root / directory, ignore_errors=True)
+        bin_dir = root / "bin"
+        if bin_dir.exists():
+            for item in bin_dir.iterdir():
+                if item.name not in ("php", "php-fpm"):
+                    if item.is_dir() and not item.is_symlink():
+                        shutil.rmtree(item)
+                    else:
+                        item.unlink()
+        lib_dir = root / "lib"
+        if lib_dir.exists():
+            for item in lib_dir.iterdir():
+                if item.name == "php" and item.is_dir():
+                    continue
+                if item.is_dir() and not item.is_symlink():
+                    shutil.rmtree(item)
+                elif not item.is_symlink() and not re.search(r"\\.so(?:\\.\\d+)*$", item.name):
+                    item.unlink()
+
         for path in root.rglob("*"):
             if not path.is_file() or path.is_symlink():
                 continue
@@ -239,6 +260,22 @@ include=etc/php-fpm.d/*.conf
         for name, path in (("php", php), ("php-fpm", fpm)):
             path.chmod(path.stat().st_mode | 0o111)
             executable_hashes[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+        symlink_records = []
+        for path in root.rglob("*"):
+            if not path.is_symlink():
+                continue
+            relative_link = path.relative_to(root).as_posix()
+            if relative_link == "etc/tls/certs":
+                continue
+            try:
+                target = path.resolve(strict=True)
+                target_relative = target.relative_to(root).as_posix()
+            except (FileNotFoundError, ValueError):
+                print(f"Skipping external or dangling symlink: {relative_link}")
+                continue
+            if target.is_file():
+                symlink_records.append({"path": relative_link, "target": target_relative})
+
         manifest = {
             "format_version": 1,
             "runtime": "php",
@@ -247,6 +284,7 @@ include=etc/php-fpm.d/*.conf
             "architecture": "arm64-v8a",
             "executables": executable_paths,
             "sha256": executable_hashes,
+            "symlinks": symlink_records,
             "entrypoints": {"cli": "bin/php", "fpm": "bin/php-fpm"},
             "fpm": {"config": "etc/php-fpm.conf", "listen": "127.0.0.1:9070"},
             "php_ini": "etc/php.ini",
@@ -258,19 +296,7 @@ include=etc/php-fpm.d/*.conf
             out.unlink()
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
             for path in sorted(root.rglob("*")):
-                if path.is_symlink():
-                    relative_name = path.relative_to(root).as_posix()
-                    if relative_name == "etc/tls/certs":
-                        continue
-                    try:
-                        target = path.resolve(strict=True)
-                    except FileNotFoundError:
-                        print(f"Skipping dangling/system symlink: {relative_name} -> {os.readlink(path)}")
-                        continue
-                    if not target.is_file():
-                        continue
-                    archive.write(target, relative_name)
-                elif path.is_file():
+                if path.is_file() and not path.is_symlink():
                     archive.write(path, path.relative_to(root).as_posix())
 
     print(f"Created {out} ({out.stat().st_size} bytes) from {len(selected)} packages")
