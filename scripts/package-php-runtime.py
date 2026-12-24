@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Assemble a relocatable, app-private PocketServer PHP runtime from Termux .deb files."""
+# Packaging pipeline revision: 1
 import argparse, hashlib, json, os, re, shutil, subprocess, tempfile, zipfile
 from pathlib import Path
 
