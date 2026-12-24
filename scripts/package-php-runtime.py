@@ -99,7 +99,11 @@ def main():
     index = load_repository_index()
     downloaded_dir = Path(tempfile.mkdtemp(prefix="pocketserver-php-deps-"))
     selected = {}
-    pending = ["php", "php-fpm", "ca-certificates"]
+    # These extensions are split into separate Termux packages.
+    pending = [
+        "php", "php-fpm", "ca-certificates",
+        "php-gd", "php-ldap", "php-pgsql", "php-sodium",
+    ]
 
     while pending:
         name = pending.pop()
@@ -233,6 +237,26 @@ def main():
         if not php.is_file() or not fpm.is_file():
             raise SystemExit("PHP or PHP-FPM executable missing after extraction")
 
+        # Do not ship a runtime with silently missing shared extensions.
+        required_extensions = {
+            "gd": "gd.so",
+            "ldap": "ldap.so",
+            "pgsql": "pgsql.so",
+            "pdo_pgsql": "pdo_pgsql.so",
+            "sodium": "sodium.so",
+        }
+        extension_dir = root / "lib/php"
+        scan_dir = root / "etc/php/conf.d"
+        missing = [
+            module for module, filename in required_extensions.items()
+            if not (extension_dir / filename).is_file()
+            or not (scan_dir / (module + ".ini")).is_file()
+        ]
+        if missing:
+            raise SystemExit(
+                "Required PHP extensions or INI files missing: " + ", ".join(missing)
+            )
+
         (root / "etc/php/conf.d").mkdir(parents=True, exist_ok=True)
         (root / "etc/php.ini").write_text("""[PHP]
 engine=On
@@ -252,9 +276,7 @@ openssl.cafile=etc/tls/cert.pem
 curl.cainfo=etc/tls/cert.pem
 """)
         (root / "etc/php/conf.d").mkdir(parents=True, exist_ok=True)
-        (root / "etc/php/conf.d/.keep").write_text("PocketServer PHP extension scan directory\\n")
         (root / "lib/php").mkdir(parents=True, exist_ok=True)
-        (root / "lib/php/.keep").write_text("PocketServer PHP extension directory\\n")
         (root / "etc/php-fpm.d").mkdir(parents=True, exist_ok=True)
         (root / "etc/php-fpm.d/www.conf").write_text("""[www]
 listen=127.0.0.1:9070
