@@ -194,8 +194,22 @@ def main():
                     continue
                 if item.is_dir() and not item.is_symlink():
                     shutil.rmtree(item)
-                elif not item.is_symlink() and not re.search(r"\\.so(?:\\.\\d+)*$", item.name):
+                elif not item.is_symlink() and not re.search(r"\.so(?:\.\d+)*$", item.name):
                     item.unlink()
+
+        # Collapse byte-identical shared-library aliases into manifest-restored symlinks.
+        seen_libraries = {}
+        if lib_dir.exists():
+            for path in sorted(lib_dir.iterdir()):
+                if path.is_symlink() or not path.is_file() or not re.search(r"\.so(?:\.\d+)*$", path.name):
+                    continue
+                digest = hashlib.sha256(path.read_bytes()).hexdigest()
+                if digest in seen_libraries:
+                    target = seen_libraries[digest]
+                    path.unlink()
+                    path.symlink_to(os.path.relpath(target, path.parent))
+                else:
+                    seen_libraries[digest] = path
 
         for path in root.rglob("*"):
             if not path.is_file() or path.is_symlink():
