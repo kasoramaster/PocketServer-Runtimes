@@ -52,7 +52,7 @@ def main():
         # Prefer the package with the highest Debian version.
         chosen = sorted(candidates, key=lambda p: run("dpkg-deb", "-f", str(p), "Version"))[-1]
         package_version = run("dpkg-deb", "-f", str(chosen), "Version")
-        if name in ("php", "php-fpm") and not package_version.startswith(VERSION + "-"):
+        if name in ("php", "php-fpm") and package_version.split("-", 1)[0] != VERSION:
             raise SystemExit(f"Expected {name} {VERSION}, found {package_version}")
         selected[name] = chosen
         dep_result = subprocess.run(
