@@ -1,0 +1,61 @@
+name: Build PHP Termux Android ARM64
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-php:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout PocketServer
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned Termux build system
+        uses: actions/checkout@v4
+        with:
+          repository: termux/termux-packages
+          ref: 7b184ebacdb7893700445b02282832e0522eb7f6
+          path: termux-packages
+
+      - name: Verify PHP recipe
+        run: |
+          grep 'TERMUX_PKG_VERSION="8.5.14"' \
+            termux-packages/packages/php/build.sh
+
+      - name: Build pinned Termux Docker image
+        run: |
+          docker build \
+            -t ghcr.io/termux/package-builder \
+            termux-packages/scripts/
+
+      - name: Build PHP for Android ARM64
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd termux-packages
+
+          ./scripts/run-docker.sh \
+            ./build-package.sh \
+            -a aarch64 \
+            -f \
+            -I \
+            php
+
+      - name: Verify generated packages
+        run: |
+          set -euo pipefail
+          find termux-packages/output -type f -name '*.deb' -print
+          test -n "$(find termux-packages/output -type f -name '*.deb' -print -quit)"
+
+      - name: Upload PHP packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: pocketserver-php-8.5.14-android-arm64-debs
+          path: termux-packages/output/**/*.deb
+          if-no-files-found: error
+          retention-days: 14
