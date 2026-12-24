@@ -1,0 +1,19 @@
+--- a/ext/standard/config.m4
++++ b/ext/standard/config.m4
+@@ -? +? @@
+ dnl Detect library functions needed by php dns_xxx functions
+ dnl ext/standard/php_dns.h will collect these in a single define
+ dnl HAVE_FULL_DNS_FUNCS
+ dnl
+-PHP_CHECK_FUNC(res_nsearch, resolv, socket)
+-PHP_CHECK_FUNC(res_ndestroy, resolv, socket)
++ dnl Android Bionic exports the legacy res_search API, but does not provide
++ dnl the res_nsearch/res_ndestroy interface expected by PHP's resolver path.
++ dnl Do not select that path on Android; let the res_search fallback be tested.
++AS_CASE([$host_alias],
++  [*-android*], [],
++  [PHP_CHECK_FUNC(res_nsearch, resolv, socket)
++   PHP_CHECK_FUNC(res_ndestroy, resolv, socket)])
+ PHP_CHECK_FUNC(dns_search, resolv, socket)
+ PHP_CHECK_FUNC(dn_expand, resolv, socket)
+ PHP_CHECK_FUNC(dn_skipname, resolv, socket)
