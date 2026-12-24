@@ -1,0 +1,58 @@
+name: Android NDK ARM64 Smoke Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-arm64:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager --install "ndk;30.0.16248370"
+
+      - name: Compile Android ARM64 test executable
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          NDK="$ANDROID_HOME/ndk/30.0.16248370"
+          BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          CC="$BIN/aarch64-linux-android28-clang"
+
+          test -x "$CC"
+
+          cat > hello.c <<'C'
+          #include <stdio.h>
+          int main(void) {
+              puts("PocketServer Android ARM64 build test");
+              return 0;
+          }
+          C
+
+          "$CC" -O2 -fPIE -pie hello.c -o pocketserver-arm64-test
+
+          "$BIN/llvm-readelf" -h pocketserver-arm64-test
+          "$BIN/llvm-readelf" -l pocketserver-arm64-test
+
+          "$BIN/llvm-readelf" -h pocketserver-arm64-test | grep -q "AArch64"
+
+          echo "SUCCESS: Android ARM64 executable compiled."
+
+      - name: Upload test executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: pocketserver-android-arm64-smoke-test
+          path: pocketserver-arm64-test
+          retention-days: 7
