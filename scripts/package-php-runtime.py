@@ -273,6 +273,9 @@ error_log=/dev/stderr
 include=etc/php-fpm.d/*.conf
 """)
 
+        for default_config in root.rglob("*.default"):
+            default_config.unlink()
+
         executable_paths = {"php": "bin/php", "php-fpm": "bin/php-fpm"}
         executable_hashes = {}
         for name, path in (("php", php), ("php-fpm", fpm)):
