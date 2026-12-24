@@ -50,10 +50,15 @@ def main():
             raise SystemExit(f"Missing runtime dependency package: {name}")
         # Prefer the package with the highest Debian version.
         chosen = sorted(candidates, key=lambda p: run("dpkg-deb", "-f", str(p), "Version"))[-1]
+        package_version = run("dpkg-deb", "-f", str(chosen), "Version")
+        if name in ("php", "php-fpm") and not package_version.startswith(VERSION + "-"):
+            raise SystemExit(f"Expected {name} {VERSION}, found {package_version}")
         selected[name] = chosen
-        for group in dependencies(run("dpkg-deb", "-f", str(chosen), "Depends") if
-                                  subprocess.run(["dpkg-deb","-f",str(chosen),"Depends"],
-                                                 stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode == 0 else ""):
+        dep_result = subprocess.run(
+            ["dpkg-deb", "-f", str(chosen), "Depends"],
+            capture_output=True, text=True
+        )
+        for group in dependencies(dep_result.stdout if dep_result.returncode == 0 else ""):
             available = [n for n in group if n in packages]
             if available:
                 pending.append(available[0])
