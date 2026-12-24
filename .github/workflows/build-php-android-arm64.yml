@@ -2,21 +2,32 @@ name: Build PHP Android ARM64
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - build/php/build.env
+      - scripts/package-native-php.py
+      - .github/workflows/build-php-android-arm64.yml
 
 permissions:
   contents: read
 
+concurrency:
+  group: pocketserver-native-php-arm64
+  cancel-in-progress: true
+
 jobs:
   build-php:
     runs-on: ubuntu-24.04
+    timeout-minutes: 240
     steps:
-      - name: Checkout repository
+      - name: Check out PocketServer runtime recipes
         uses: actions/checkout@v4
 
-      - name: Install build tools
+      - name: Install PHP build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y autoconf bison re2c pkg-config libtool make zip
+          sudo apt-get install -y autoconf bison re2c pkg-config libtool make zip file
 
       - name: Install Android NDK
         shell: bash
@@ -27,7 +38,7 @@ jobs:
           yes | "$SDKMANAGER" --licenses || true
           "$SDKMANAGER" --install "ndk;30.0.16248370"
 
-      - name: Prepare PHP source
+      - name: Download and verify PHP source
         shell: bash
         run: |
           set -euo pipefail
@@ -37,43 +48,82 @@ jobs:
           echo "$PHP_SOURCE_SHA256  build/php/work/php.tar.gz" | sha256sum -c -
           tar -xzf build/php/work/php.tar.gz --strip-components=1 -C build/php/work/php-src
 
-      - name: Configure and compile PHP
+      - name: Cross-compile PHP for Android ARM64
         shell: bash
         run: |
           set -euo pipefail
-          NDK="$ANDROID_HOME/ndk/30.0.16248370"
+          source build/php/build.env
+          NDK="$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION"
           BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          export CC="$BIN/aarch64-linux-android28-clang"
-          export CXX="$BIN/aarch64-linux-android28-clang++"
+          export CC="$BIN/aarch64-linux-android${ANDROID_API}-clang"
+          export CXX="$BIN/aarch64-linux-android${ANDROID_API}-clang++"
           export AR="$BIN/llvm-ar"
           export RANLIB="$BIN/llvm-ranlib"
           export STRIP="$BIN/llvm-strip"
+          export CPP="$CC -E"
+          export CFLAGS="-O2 -fPIC"
+          export CXXFLAGS="-O2 -fPIC"
+          export LDFLAGS="-Wl,-z,relro,-z,now"
+          export ac_cv_func_pthread_attr_setstacksize=yes
+          export ac_cv_func_getaddrinfo=yes
+          export ac_cv_func_gai_strerror=yes
           cd build/php/work/php-src
           ./buildconf --force
           ./configure \
+            --build="$(gcc -dumpmachine)" \
             --host=aarch64-linux-android \
+            --prefix=/pocketserver \
+            --bindir=/pocketserver/bin \
+            --sbindir=/pocketserver/bin \
+            --with-config-file-path=/pocketserver/etc \
+            --with-config-file-scan-dir=/pocketserver/etc/conf.d \
             --disable-all \
             --enable-cli \
             --enable-fpm \
+            --enable-filter \
+            --enable-hash \
+            --enable-json \
+            --enable-session \
+            --enable-tokenizer \
+            --enable-ctype \
+            --enable-fileinfo \
+            --enable-pdo \
+            --with-pdo-sqlite \
+            --enable-sockets \
+            --enable-posix \
+            --with-zlib \
             --disable-cgi \
             --disable-phpdbg \
-            --without-pear \
-            --prefix=/usr \
-            --bindir=/usr/bin \
-            --sbindir=/usr/bin \
-            --sysconfdir=/etc/pocketserver
+            --without-pear
           make -j2
+          test -x sapi/cli/php
+          test -x sapi/fpm/php-fpm
           mkdir -p ../output/bin
-          cp sapi/cli/php ../output/bin/
-          cp sapi/fpm/php-fpm ../output/bin/
-          "$STRIP" ../output/bin/php
-          "$STRIP" ../output/bin/php-fpm
-          file ../output/bin/php
-          file ../output/bin/php-fpm
+          cp sapi/cli/php ../output/bin/php
+          cp sapi/fpm/php-fpm ../output/bin/php-fpm
+          "$STRIP" ../output/bin/php ../output/bin/php-fpm
+          "$BIN/llvm-readelf" -h ../output/bin/php | grep -q AArch64
+          "$BIN/llvm-readelf" -h ../output/bin/php-fpm | grep -q AArch64
+          "$BIN/llvm-readelf" -d ../output/bin/php
+          "$BIN/llvm-readelf" -d ../output/bin/php-fpm
 
-      - name: Upload PHP ARM64 binaries
+      - name: Assemble and validate PocketServer runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          source build/php/build.env
+          python3 scripts/package-native-php.py \
+            --binaries build/php/work/output/bin \
+            --version "$PHP_VERSION" \
+            --output dist/pocketserver-php-$PHP_VERSION-android-arm64.zip
+          python3 tools/validate_runtime.py dist/pocketserver-php-$PHP_VERSION-android-arm64.zip
+          unzip -l dist/pocketserver-php-$PHP_VERSION-android-arm64.zip
+          unzip -p dist/pocketserver-php-$PHP_VERSION-android-arm64.zip pocketserver-runtime.json
+
+      - name: Upload native Android PHP runtime
         uses: actions/upload-artifact@v4
         with:
           name: pocketserver-php-8.5.14-android-arm64
-          path: build/php/work/output/bin/
-          retention-days: 14
+          path: dist/pocketserver-php-*-android-arm64.zip
+          if-no-files-found: error
+          retention-days: 30
