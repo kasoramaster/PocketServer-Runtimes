@@ -10,3 +10,9 @@
 +  [*-android*], [],
 +  [PHP_CHECK_FUNC(res_nsearch, resolv, socket)
 +   PHP_CHECK_FUNC(res_ndestroy, resolv, socket)])
+
+@@ -324,1 +329,3 @@
+-PHP_CHECK_FUNC(dn_skipname, resolv, socket)
++AS_CASE([$host_alias],
++  [*-android*], [],
++  [PHP_CHECK_FUNC(dn_skipname, resolv, socket)])
