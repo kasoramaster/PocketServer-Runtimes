@@ -14,12 +14,15 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install Android NDK
+        shell: bash
         run: |
-          yes | sdkmanager --licenses
+          set -euo pipefail
+
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          command -v sdkmanager
+
+          yes | sdkmanager --licenses || true
           sdkmanager --install "ndk;30.0.16248370"
 
       - name: Compile Android ARM64 test executable
@@ -45,7 +48,6 @@ jobs:
 
           "$BIN/llvm-readelf" -h pocketserver-arm64-test
           "$BIN/llvm-readelf" -l pocketserver-arm64-test
-
           "$BIN/llvm-readelf" -h pocketserver-arm64-test | grep -q "AArch64"
 
           echo "SUCCESS: Android ARM64 executable compiled."
