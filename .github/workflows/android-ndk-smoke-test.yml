@@ -30,7 +30,6 @@ jobs:
           fi
 
           echo "Found: $SDKMANAGER"
-          chmod +x "$SDKMANAGER"
 
           yes | "$SDKMANAGER" --licenses || true
           "$SDKMANAGER" --install "ndk;30.0.16248370"
