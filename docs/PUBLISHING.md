@@ -29,4 +29,4 @@ Do not publish placeholder binaries, Linux desktop binaries, Termux-prefix-depen
 6. Copy each release asset's exact download URL and SHA-256 into `catalog.json`, then merge the catalog update.
 7. Verify the public catalog URL and the release download from a clean device/network.
 
-The workflow does not build runtime binaries. It validates and publishes packages that maintainers have already built and tested. Automated upstream monitoring/builds should only be added when a reproducible Android ARM64 build recipe exists for that component.
+The `Build PHP Android ARM64` workflow cross-compiles PHP CLI and PHP-FPM directly with the Android NDK and packages the outputs for validation. Build artifacts are not automatically added to the runtime catalog: device testing and a deliberate release publication are still required.
