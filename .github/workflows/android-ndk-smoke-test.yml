@@ -14,16 +14,26 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Install Android NDK
+      - name: Locate and install Android NDK
         shell: bash
         run: |
           set -euo pipefail
 
           echo "ANDROID_HOME=$ANDROID_HOME"
-          command -v sdkmanager
+          echo "Searching Android SDK for sdkmanager..."
 
-          yes | sdkmanager --licenses || true
-          sdkmanager --install "ndk;30.0.16248370"
+          SDKMANAGER="$(find "$ANDROID_HOME" -type f -name sdkmanager -print -quit)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "ERROR: sdkmanager not found."
+            find "$ANDROID_HOME" -maxdepth 4 -type d -print
+            exit 1
+          fi
+
+          echo "Found: $SDKMANAGER"
+          chmod +x "$SDKMANAGER"
+
+          yes | "$SDKMANAGER" --licenses || true
+          "$SDKMANAGER" --install "ndk;30.0.16248370"
 
       - name: Compile Android ARM64 test executable
         shell: bash
