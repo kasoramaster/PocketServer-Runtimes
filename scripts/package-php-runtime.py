@@ -99,7 +99,7 @@ def main():
     index = load_repository_index()
     downloaded_dir = Path(tempfile.mkdtemp(prefix="pocketserver-php-deps-"))
     selected = {}
-    pending = ["php", "php-fpm"]
+    pending = ["php", "php-fpm", "ca-certificates"]
 
     while pending:
         name = pending.pop()
@@ -213,6 +213,8 @@ memory_limit=128M
 max_execution_time=30
 date.timezone=UTC
 extension_dir=lib/php
+openssl.cafile=etc/tls/cert.pem
+curl.cainfo=etc/tls/cert.pem
 """)
         (root / "etc/php-fpm.d").mkdir(parents=True, exist_ok=True)
         (root / "etc/php-fpm.d/www.conf").write_text("""[www]
@@ -257,10 +259,17 @@ include=etc/php-fpm.d/*.conf
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
             for path in sorted(root.rglob("*")):
                 if path.is_symlink():
-                    target = path.resolve(strict=True)
+                    relative_name = path.relative_to(root).as_posix()
+                    if relative_name == "etc/tls/certs":
+                        continue
+                    try:
+                        target = path.resolve(strict=True)
+                    except FileNotFoundError:
+                        print(f"Skipping dangling/system symlink: {relative_name} -> {os.readlink(path)}")
+                        continue
                     if not target.is_file():
                         continue
-                    archive.write(target, path.relative_to(root).as_posix())
+                    archive.write(target, relative_name)
                 elif path.is_file():
                     archive.write(path, path.relative_to(root).as_posix())
 
