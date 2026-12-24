@@ -42,7 +42,7 @@ def dependency_groups(value):
         for alternative in group.split("|"):
             match = re.match(r"^\s*([A-Za-z0-9+_.:-]+)", alternative)
             if match:
-                names.append(match.group(1))
+                names.append(match.group(1).split(":", 1)[0])
         if names:
             groups.append(names)
     return groups
@@ -99,6 +99,10 @@ def main():
             )
             with urllib.request.urlopen(request, timeout=120) as response, destination.open("wb") as out:
                 shutil.copyfileobj(response, out)
+            expected_sha = package.get("SHA256", "").lower()
+            actual_sha = hashlib.sha256(destination.read_bytes()).hexdigest()
+            if not expected_sha or actual_sha != expected_sha:
+                raise SystemExit(f"SHA-256 verification failed while downloading {name}")
             chosen = destination
             available[name] = [chosen]
         else:
