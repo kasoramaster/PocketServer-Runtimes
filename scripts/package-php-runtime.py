@@ -126,7 +126,7 @@ post_max_size=32M
 memory_limit=128M
 max_execution_time=30
 date.timezone=UTC
-extension_dir=../lib/php
+extension_dir=lib/php
 """)
         (root / "etc/php-fpm.d").mkdir(parents=True, exist_ok=True)
         (root / "etc/php-fpm.d/www.conf").write_text("""[www]
