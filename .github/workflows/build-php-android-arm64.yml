@@ -5,126 +5,84 @@ on:
   push:
     branches: [main]
     paths:
-      - build/php/build.env
-      - build/php/android-bionic-dns.patch
-      - scripts/package-native-php.py
+      - scripts/package-php-runtime.py
       - .github/workflows/build-php-android-arm64.yml
 
 permissions:
   contents: read
 
-concurrency:
-  group: pocketserver-native-php-arm64
-  cancel-in-progress: true
-
 jobs:
   build-php:
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
+
     steps:
-      - name: Check out PocketServer runtime recipes
+      - name: Checkout PocketServer runtime recipes
         uses: actions/checkout@v4
 
-      - name: Install PHP build tools
+      - name: Checkout pinned Termux build system
+        uses: actions/checkout@v4
+        with:
+          repository: termux/termux-packages
+          ref: 7b184ebacdb7893700445b02282832e0522eb7f6
+          path: termux-packages
+
+      - name: Install packaging tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y autoconf bison re2c pkg-config libtool make zip file
+          sudo apt-get install -y patchelf python3
 
-      - name: Install Android NDK
+      - name: Verify PHP recipe
+        run: |
+          grep 'TERMUX_PKG_VERSION="8.5.14"' \
+            termux-packages/packages/php/build.sh
+
+      - name: Build pinned Termux Docker image
+        run: |
+          docker build \
+            -t ghcr.io/termux/package-builder \
+            termux-packages/scripts/
+
+      - name: Build PHP for Android ARM64
         shell: bash
         run: |
           set -euo pipefail
-          SDKMANAGER="$(find "$ANDROID_HOME" -type f -name sdkmanager -print -quit)"
-          test -n "$SDKMANAGER"
-          yes | "$SDKMANAGER" --licenses || true
-          "$SDKMANAGER" --install "ndk;30.0.16248370"
+          cd termux-packages
 
-      - name: Download and verify PHP source
-        shell: bash
+          ./scripts/run-docker.sh \
+            ./build-package.sh \
+            -a aarch64 \
+            -f \
+            -I \
+            php
+
+      - name: Verify generated packages
         run: |
           set -euo pipefail
-          source build/php/build.env
-          mkdir -p build/php/work/php-src
-          curl -fL "$PHP_SOURCE_URL" -o build/php/work/php.tar.gz
-          echo "$PHP_SOURCE_SHA256  build/php/work/php.tar.gz" | sha256sum -c -
-          tar -xzf build/php/work/php.tar.gz --strip-components=1 -C build/php/work/php-src
-          patch -d build/php/work/php-src -p1 < build/php/android-bionic-dns.patch
+          find termux-packages/output -type f -name '*.deb' -print
+          test -n "$(find termux-packages/output -type f -name '*.deb' -print -quit)"
 
-      - name: Cross-compile PHP for Android ARM64
-        shell: bash
+      - name: Assemble standalone PocketServer PHP runtime
         run: |
           set -euo pipefail
-          source build/php/build.env
-          NDK="$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION"
-          BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          export CC="$BIN/aarch64-linux-android${ANDROID_API}-clang"
-          export CXX="$BIN/aarch64-linux-android${ANDROID_API}-clang++"
-          export AR="$BIN/llvm-ar"
-          export RANLIB="$BIN/llvm-ranlib"
-          export STRIP="$BIN/llvm-strip"
-          export CPP="$CC -E"
-          export CFLAGS="-O2 -fPIC"
-          export CXXFLAGS="-O2 -fPIC"
-          export LDFLAGS="-Wl,-z,relro,-z,now"
-          export ac_cv_func_pthread_attr_setstacksize=yes
-          export ac_cv_func_getaddrinfo=yes
-          export ac_cv_func_gai_strerror=yes
-          cd build/php/work/php-src
-          ./buildconf --force
-          ./configure \
-            --build="$(gcc -dumpmachine)" \
-            --host=aarch64-linux-android \
-            --prefix=/pocketserver \
-            --bindir=/pocketserver/bin \
-            --sbindir=/pocketserver/bin \
-            --with-config-file-path=/pocketserver/etc \
-            --with-config-file-scan-dir=/pocketserver/etc/conf.d \
-            --disable-all \
-            --enable-cli \
-            --enable-fpm \
-            --enable-filter \
-            --enable-hash \
-            --enable-json \
-            --enable-session \
-            --enable-tokenizer \
-            --enable-ctype \
-            --enable-fileinfo \
-            --enable-pdo \
-            --enable-sockets \
-            --enable-posix \
-            --with-zlib \
-            --disable-cgi \
-            --disable-phpdbg \
-            --without-pear
-          make -j2
-          test -x sapi/cli/php
-          test -x sapi/fpm/php-fpm
-          mkdir -p ../output/bin
-          cp sapi/cli/php ../output/bin/php
-          cp sapi/fpm/php-fpm ../output/bin/php-fpm
-          "$STRIP" ../output/bin/php ../output/bin/php-fpm
-          "$BIN/llvm-readelf" -h ../output/bin/php | grep -q AArch64
-          "$BIN/llvm-readelf" -h ../output/bin/php-fpm | grep -q AArch64
-          "$BIN/llvm-readelf" -d ../output/bin/php
-          "$BIN/llvm-readelf" -d ../output/bin/php-fpm
+          python3 scripts/package-php-runtime.py \
+            --debs termux-packages/output \
+            --output dist/pocketserver-php-8.5.14-android-arm64.zip
+          unzip -l dist/pocketserver-php-8.5.14-android-arm64.zip
+          unzip -p dist/pocketserver-php-8.5.14-android-arm64.zip pocketserver-runtime.json
 
-      - name: Assemble and validate PocketServer runtime
-        shell: bash
-        run: |
-          set -euo pipefail
-          source build/php/build.env
-          python3 scripts/package-native-php.py \
-            --binaries build/php/work/output/bin \
-            --version "$PHP_VERSION" \
-            --output dist/pocketserver-php-$PHP_VERSION-android-arm64.zip
-          python3 tools/validate_runtime.py dist/pocketserver-php-$PHP_VERSION-android-arm64.zip
-          unzip -l dist/pocketserver-php-$PHP_VERSION-android-arm64.zip
-          unzip -p dist/pocketserver-php-$PHP_VERSION-android-arm64.zip pocketserver-runtime.json
-
-      - name: Upload native Android PHP runtime
+      - name: Upload standalone PHP runtime
         uses: actions/upload-artifact@v4
         with:
           name: pocketserver-php-8.5.14-android-arm64
-          path: dist/pocketserver-php-*-android-arm64.zip
+          path: dist/pocketserver-php-8.5.14-android-arm64.zip
           if-no-files-found: error
           retention-days: 30
+
+      - name: Upload source Termux packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: pocketserver-php-8.5.14-android-arm64-debs
+          path: termux-packages/output/**/*.deb
+          if-no-files-found: error
+          retention-days: 14
