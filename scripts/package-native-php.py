@@ -77,10 +77,10 @@ decorate_workers_output=no
         "build": {"toolchain": "Android NDK", "abi": "arm64-v8a", "api": 28},
         "extensions": [
             "ctype", "fileinfo", "filter", "hash", "json", "PDO",
-            "pdo_sqlite", "posix", "session", "sockets", "tokenizer", "zlib"
+            "posix", "session", "sockets", "tokenizer", "zlib"
         ],
         "limitations": [
-            "Initial native build includes PHP core extensions only.",
+            "Initial native build includes PHP core extensions only; PDO SQLite is not enabled in this build.",
             "Third-party extensions such as GD, LDAP, PostgreSQL, and sodium are not included yet."
         ],
     }
