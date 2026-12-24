@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Assemble a relocatable, app-private PocketServer PHP runtime from Termux packages."""
 import argparse
+import bz2
+import gzip
 import hashlib
 import json
 import lzma
@@ -48,10 +50,27 @@ def dependency_groups(value):
     return groups
 
 def load_repository_index():
-    url = REPO_BASE + "/dists/stable/main/binary-aarch64/Packages.xz"
-    request = urllib.request.Request(url, headers={"User-Agent": "PocketServer-Runtime-Packager/1.0"})
-    with urllib.request.urlopen(request, timeout=60) as response:
-        content = lzma.decompress(response.read()).decode("utf-8", "replace")
+    directory = REPO_BASE + "/dists/stable/main/binary-aarch64/"
+    content_bytes = None
+    last_error = None
+    for filename in ("Packages", "Packages.gz", "Packages.bz2"):
+        url = directory + filename
+        request = urllib.request.Request(url, headers={"User-Agent": "PocketServer-Runtime-Packager/1.0"})
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                raw = response.read()
+            if filename.endswith(".gz"):
+                content_bytes = gzip.decompress(raw)
+            elif filename.endswith(".bz2"):
+                content_bytes = bz2.decompress(raw)
+            else:
+                content_bytes = raw
+            break
+        except Exception as error:
+            last_error = error
+    if content_bytes is None:
+        raise SystemExit(f"Could not download Termux package index: {last_error}")
+    content = content_bytes.decode("utf-8", "replace")
     index = {}
     for stanza in content.split("\n\n"):
         fields = parse_control(stanza)
