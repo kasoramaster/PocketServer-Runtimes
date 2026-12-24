@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - build/php/build.env
+      - build/php/android-bionic-dns.patch
       - scripts/package-native-php.py
       - .github/workflows/build-php-android-arm64.yml
 
@@ -47,6 +48,7 @@ jobs:
           curl -fL "$PHP_SOURCE_URL" -o build/php/work/php.tar.gz
           echo "$PHP_SOURCE_SHA256  build/php/work/php.tar.gz" | sha256sum -c -
           tar -xzf build/php/work/php.tar.gz --strip-components=1 -C build/php/work/php-src
+          patch -d build/php/work/php-src -p1 < build/php/android-bionic-dns.patch
 
       - name: Cross-compile PHP for Android ARM64
         shell: bash
