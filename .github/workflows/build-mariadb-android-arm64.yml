@@ -1,0 +1,53 @@
+name: Build MariaDB Android ARM64
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - scripts/package-native-service.py
+      - .github/workflows/build-mariadb-android-arm64.yml
+
+permissions:
+  contents: read
+
+jobs:
+  build-mariadb:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout PocketServer runtime recipes
+        uses: actions/checkout@v4
+      - name: Checkout pinned Android package build system
+        uses: actions/checkout@v4
+        with:
+          repository: termux/termux-packages
+          ref: 7b184ebacdb7893700445b02282832e0522eb7f6
+          path: termux-packages
+      - name: Install packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y patchelf python3
+      - name: Verify MariaDB recipe
+        run: grep 'TERMUX_PKG_DESCRIPTION="A fast, stable and multi-user, multi-threaded SQL database server"' termux-packages/packages/mariadb/build.sh
+      - name: Build pinned package builder image
+        run: docker build -t ghcr.io/termux/package-builder termux-packages/scripts/
+      - name: Build MariaDB for Android ARM64
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd termux-packages
+          ./scripts/run-docker.sh ./build-package.sh -a aarch64 -f -I mariadb
+      - name: Assemble standalone PocketServer MariaDB runtime
+        run: |
+          set -euo pipefail
+          python3 scripts/package-native-service.py --debs termux-packages/output --output dist/pocketserver-mariadb-android-arm64.zip --package mariadb --runtime-id mariadb --name MariaDB --executable bin/mysqld --config-dir etc --data-dir var/lib/mysql
+          unzip -l dist/pocketserver-mariadb-android-arm64.zip
+          unzip -p dist/pocketserver-mariadb-android-arm64.zip pocketserver-runtime.json
+      - name: Upload standalone MariaDB runtime
+        uses: actions/upload-artifact@v4
+        with:
+          name: pocketserver-mariadb-android-arm64
+          path: dist/pocketserver-mariadb-android-arm64.zip
+          if-no-files-found: error
+          retention-days: 30

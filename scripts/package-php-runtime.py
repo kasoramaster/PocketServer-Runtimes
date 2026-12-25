@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble a relocatable, app-private PocketServer PHP runtime from Termux .deb files."""
+"""Assemble a relocatable PocketServer PHP runtime from Android ARM64 package artifacts."""
 import argparse, hashlib, json, os, re, shutil, subprocess, tempfile, zipfile
 from pathlib import Path
 

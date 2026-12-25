@@ -1,58 +1,63 @@
 # PocketServer Runtime Package Format
 
-This format is intended for PocketServer's app-private runtime installer. The current installer foundation (PocketServer 1.1.0) accepts package IDs `nginx` and `php` and requires a manifest named exactly `pocketserver-runtime.json` at the ZIP root.
+PocketServer installs each runtime into app-private storage. Website projects and mutable database data remain in the shared storage locations managed by the app.
 
 ## ZIP layout
+
+Each runtime ZIP has a manifest at its root and only relative paths:
 
 ```text
 runtime-package.zip
 ├── pocketserver-runtime.json
-└── bin/
-    └── <executable>
+├── bin/
+├── lib/
+├── libexec/       # when required by the server
+├── etc/           # default configuration templates
+└── share/         # server data, modules, charset files, and support assets
 ```
 
-All paths must be relative. Do not include absolute paths, `..` path segments, symlinks, device nodes, or files that escape the extraction root.
+The packager dereferences package symlinks and rewrites ELF RPATH entries to relative `$ORIGIN` paths. Every ELF must be little-endian AArch64 (e_machine 183) and must resolve its libraries inside the runtime ZIP or Android's Bionic system libraries. No installed package manager, root access, or external runtime environment may be required.
 
 ## Manifest
 
 ```json
 {
-  "runtime": "nginx",
-  "version": "1.26.3-pocketserver.1",
+  "format_version": 1,
+  "id": "apache",
+  "name": "Apache",
+  "version": "2.4.x",
   "architecture": "arm64-v8a",
   "executables": {
-    "nginx": "bin/nginx"
+    "apache": {
+      "path": "bin/httpd",
+      "sha256": "64-character-sha256"
+    }
   },
-  "sha256": {
-    "nginx": "REPLACE_WITH_64_HEX_SHA256_OF_bin_nginx"
-  }
+  "entrypoints": {
+    "server": "bin/httpd"
+  },
+  "packages": ["apache2", "apr", "apr-util"]
 }
 ```
 
-Field requirements:
+PHP retains its PHP-specific manifest with `php` and `php-fpm` entrypoints. The Android app must validate the manifest, executable hashes, architecture, and all extracted paths before installing a runtime.
 
-| Field | Requirement |
-|---|---|
-| `runtime` | `nginx` or `php` for the current installer foundation |
-| `version` | Non-empty package version string |
-| `architecture` | Exactly `arm64-v8a` |
-| `executables` | Non-empty object mapping executable names to ZIP-relative paths |
-| `sha256` | Object mapping each executable-map key (for example `nginx`) to the 64-character SHA-256 digest of the corresponding file |
+## Runtime-specific requirements
 
-The executable map values must point to files inside the ZIP. The checksum map key must match the executable-map key (for example `nginx`), not the file path. Every executable must be a 64-bit, little-endian ARM AArch64 ELF (`e_machine=183`). The PocketServer installer sets executable permissions after extraction.
-
-## Runtime-specific expectations
-
-### Nginx
-
-The `nginx` package must contain an Android-compatible Nginx binary plus any required modules, libraries, and configuration support. A Linux glibc binary is not acceptable. The binary must be tested on Android without relying on a Termux installation or Termux prefix.
+### Apache
+- Include the Apache executable, required APR/TLS libraries, loadable modules, MIME data, and configuration templates.
+- PocketServer generates the active config at runtime. It must use the shared `pockethtdocs` document root, app-managed logs, and a non-privileged HTTP port.
+- PHP requests are forwarded to PHP-FPM using FastCGI.
 
 ### PHP
+- Include both PHP CLI and PHP-FPM, plus `php.ini`, FPM config, and required shared libraries/extensions.
+- PHP-FPM listens only on loopback (or a private Unix socket when supported).
 
-The native Android ARM64 package must include both `bin/php` and `bin/php-fpm`, plus `etc/php.ini`, `etc/php-fpm.conf`, and `etc/php-fpm.d/www.conf`. Both executables must be built against Android's Bionic system libraries with the Android NDK. Linux/glibc and Termux-prefix-dependent binaries are not acceptable.
+### MariaDB
+- Include the server executable, shared libraries, plugins, charset/message data, and initialization support files.
+- Keep mutable database files outside the runtime ZIP and outside the app-private runtime directory. PocketServer uses `/storage/emulated/0/pocketserver/data/mysql` and port 3306.
 
-The initial core package enables PHP's bundled core extensions and PDO SQLite. Optional third-party extensions must only be listed in the manifest after they have been built for Android ARM64 and verified to load on-device. A package passing ZIP validation is not proof that PHP-FPM runs on Android; physical-device FastCGI testing remains mandatory.
+### FTP and Scheduler
+- These are Kotlin/Android app services, not native runtime ZIPs. FTP uses virtual users and per-user roots. Scheduler persists cron-based task definitions and delegates actions to the service supervisor.
 
-## Compatibility note
-
-This document captures the current package-installer contract. It does not imply that the current app already supervises or runs Nginx/PHP processes. Process supervision, generated server configuration, and real website execution must be implemented and tested in PocketServer before runtime packages are exposed as operational.
+A passing ZIP validation is not proof of runtime operation. Physical-device testing is mandatory before release publication.
