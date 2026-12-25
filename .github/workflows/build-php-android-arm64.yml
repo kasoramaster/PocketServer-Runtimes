@@ -56,7 +56,7 @@ jobs:
             -I \
             php
 
-      - name: Verify generated packages
+       capstone- name: Verify generated packages
         run: |
           set -euo pipefail
           find termux-packages/output -type f -name '*.deb' -print
