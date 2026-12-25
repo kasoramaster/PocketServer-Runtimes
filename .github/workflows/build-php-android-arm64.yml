@@ -20,7 +20,7 @@ jobs:
       - name: Checkout PocketServer runtime recipes
         uses: actions/checkout@v4
 
-      - name: Checkout pinned Termux build system
+      - name: Checkout pinned Android package build system
         uses: actions/checkout@v4
         with:
           repository: termux/termux-packages
@@ -34,40 +34,31 @@ jobs:
 
       - name: Verify PHP recipe
         run: |
-          grep 'TERMUX_PKG_VERSION="8.5.14"' \
-            termux-packages/packages/php/build.sh
+          grep 'TERMUX_PKG_VERSION="8.5.14"' termux-packages/packages/php/build.sh
+          grep 'TERMUX_PKG_VERSION="5.0.9"' termux-packages/packages/capstone/build.sh
 
-      - name: Build pinned Termux Docker image
+      - name: Build pinned package builder image
         run: |
-          docker build \
-            -t ghcr.io/termux/package-builder \
-            termux-packages/scripts/
+          docker build -t ghcr.io/termux/package-builder termux-packages/scripts/
 
-      - name: Build PHP for Android ARM64
+      - name: Build PHP and its explicit runtime dependency for Android ARM64
         shell: bash
         run: |
           set -euo pipefail
           cd termux-packages
+          ./scripts/run-docker.sh ./build-package.sh -a aarch64 -f -I php capstone
 
-          ./scripts/run-docker.sh \
-            ./build-package.sh \
-            -a aarch64 \
-            -f \
-            -I \
-            php
-
-       capstone- name: Verify generated packages
+      - name: Verify generated packages
         run: |
           set -euo pipefail
           find termux-packages/output -type f -name '*.deb' -print
           test -n "$(find termux-packages/output -type f -name '*.deb' -print -quit)"
+          test -n "$(find termux-packages/output -type f -name 'capstone_*.deb' -print -quit)"
 
       - name: Assemble standalone PocketServer PHP runtime
         run: |
           set -euo pipefail
-          python3 scripts/package-php-runtime.py \
-            --debs termux-packages/output \
-            --output dist/pocketserver-php-8.5.14-android-arm64.zip
+          python3 scripts/package-php-runtime.py --debs termux-packages/output --output dist/pocketserver-php-8.5.14-android-arm64.zip
           unzip -l dist/pocketserver-php-8.5.14-android-arm64.zip
           unzip -p dist/pocketserver-php-8.5.14-android-arm64.zip pocketserver-runtime.json
 
@@ -79,10 +70,10 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Upload source Termux packages
+      - name: Upload source Android packages
         uses: actions/upload-artifact@v4
         with:
-          name: pocketserver-php-8.5.14-android-arm64-debs
+          name: pocketserver-php-8.5.14-android-arm64-packages
           path: termux-packages/output/**/*.deb
           if-no-files-found: error
           retention-days: 14
